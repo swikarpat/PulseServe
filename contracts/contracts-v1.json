@@ -1,0 +1,179 @@
+{
+  "contract_version": "1.0.0",
+  "ecosystem": "social-ai-trust-safety",
+  "docker_network": "social-ai-net",
+  "database_isolation": "strict_per_repo_no_shared_db",
+  "topics": {
+    "social.events.raw": {
+      "producer": "eventshield",
+      "consumers": ["pulseserve"],
+      "partition_key": "author_id",
+      "fallback_partition_key": "post_id",
+      "ordering_guarantee": "per_partition_chronological",
+      "retention_hours": 72,
+      "required_fields": [
+        "schema_version",
+        "event_id",
+        "trace_id",
+        "source_platform",
+        "event_type",
+        "author_id",
+        "post_id",
+        "tokenized_text",
+        "pii_token_ids",
+        "c2pa_provenance",
+        "sla_tier",
+        "deadline_ms",
+        "ingested_at"
+      ],
+      "enums": {
+        "event_type": ["post", "comment", "dm", "reel_caption", "profile_update"],
+        "sla_tier": ["CRITICAL", "STANDARD"],
+        "c2pa_status": ["verified_human", "synthetic_flagged", "unknown"]
+      }
+    },
+    "social.events.dlq": {
+      "producer": "eventshield",
+      "consumers": ["security-forensics", "siem"],
+      "partition_key": "event_id",
+      "ordering_guarantee": "none",
+      "retention_hours": 336,
+      "required_fields": [
+        "schema_version",
+        "dlq_id",
+        "trace_id",
+        "event_id",
+        "reason_code",
+        "reason_detail",
+        "raw_payload_sha256",
+        "redacted_preview",
+        "quarantined_at"
+      ],
+      "enums": {
+        "reason_code": [
+          "SCHEMA_INVALID",
+          "PROMPT_INJECTION",
+          "PAYLOAD_TOO_LARGE",
+          "DUPLICATE_CONFLICT"
+        ]
+      }
+    },
+    "social.risk.scored": {
+      "producer": "pulseserve",
+      "consumers": ["ledgerguard"],
+      "partition_key": "author_id",
+      "ordering_guarantee": "per_partition_chronological",
+      "retention_hours": 168,
+      "required_fields": [
+        "schema_version",
+        "event_id",
+        "trace_id",
+        "author_id",
+        "post_id",
+        "model_tier",
+        "model_version",
+        "risk_score",
+        "confidence",
+        "categories",
+        "recommended_action",
+        "sla_tier",
+        "ttft_ms",
+        "queue_wait_ms",
+        "schema_fallback_used",
+        "scored_at"
+      ],
+      "enums": {
+        "model_tier": ["SLM_3B", "LLM_14B", "CACHE", "FALLBACK"],
+        "recommended_action": ["LOG_ONLY", "FLAG_FOR_REVIEW", "ESCALATE_TO_DESK"],
+        "sla_tier": ["CRITICAL", "STANDARD"]
+      }
+    },
+    "social.audit.immutable": {
+      "producer": "ledgerguard",
+      "consumers": ["worm-s3-sink", "compliance-lakehouse"],
+      "partition_key": "case_id",
+      "ordering_guarantee": "per_case_append_only",
+      "retention_hours": 8760,
+      "required_fields": [
+        "schema_version",
+        "audit_id",
+        "case_id",
+        "event_id",
+        "trace_id",
+        "final_state",
+        "action_taken",
+        "actor",
+        "hitl_approved",
+        "prev_hash",
+        "entry_hash",
+        "recorded_at"
+      ],
+      "enums": {
+        "actor": ["SYSTEM_FSM", "HUMAN_REVIEWER"]
+      }
+    }
+  },
+  "sample_messages": {
+    "social.events.raw": {
+      "schema_version": "1.0.0",
+      "event_id": "evt-0001",
+      "trace_id": "trc-0001",
+      "source_platform": "web",
+      "event_type": "comment",
+      "author_id": "usr-1042",
+      "post_id": "pst-8811",
+      "tokenized_text": "Contact me at [PII_EMAIL_1] for details",
+      "pii_token_ids": ["tok_email_a1b2c3d4"],
+      "c2pa_provenance": {
+        "status": "unknown",
+        "manifest_id": null
+      },
+      "sla_tier": "STANDARD",
+      "deadline_ms": 250,
+      "ingested_at": "2026-12-29T09:50:00Z"
+    },
+    "social.events.dlq": {
+      "schema_version": "1.0.0",
+      "dlq_id": "dlq-0001",
+      "trace_id": "trc-0002",
+      "event_id": "evt-0002",
+      "reason_code": "PROMPT_INJECTION",
+      "reason_detail": "matched_override_instructions",
+      "raw_payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_preview": "[REDACTED:PROMPT_INJECTION]",
+      "quarantined_at": "2026-12-29T09:50:01Z"
+    },
+    "social.risk.scored": {
+      "schema_version": "1.0.0",
+      "event_id": "evt-0001",
+      "trace_id": "trc-0001",
+      "author_id": "usr-1042",
+      "post_id": "pst-8811",
+      "model_tier": "SLM_3B",
+      "model_version": "qwen-3b-int4-v1",
+      "risk_score": 0.18,
+      "confidence": 0.92,
+      "categories": [],
+      "recommended_action": "LOG_ONLY",
+      "sla_tier": "STANDARD",
+      "ttft_ms": 42.5,
+      "queue_wait_ms": 6.1,
+      "schema_fallback_used": false,
+      "scored_at": "2026-12-29T09:50:00Z"
+    },
+    "social.audit.immutable": {
+      "schema_version": "1.0.0",
+      "audit_id": "aud-0001",
+      "case_id": "cas-0001",
+      "event_id": "evt-0001",
+      "trace_id": "trc-0001",
+      "final_state": "CLOSED_LOGGED",
+      "action_taken": "LOG_ONLY",
+      "actor": "SYSTEM_FSM",
+      "hitl_approved": false,
+      "prev_hash": "GENESIS",
+      "entry_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "recorded_at": "2026-12-29T09:50:01Z"
+    }
+  }
+}

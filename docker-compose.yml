@@ -1,0 +1,71 @@
+services:
+  pulseserve:
+    build: .
+    container_name: pulseserve
+    env_file:
+      - .env.example
+    environment:
+      MOCK_VLLM: ${MOCK_VLLM:-true}
+      VLLM_BASE_URL: ${VLLM_BASE_URL:-http://vllm:8001}
+      PULSESERVE_BROKER_ENABLED: ${PULSESERVE_BROKER_ENABLED:-false}
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    ports:
+      - "8000:8000"
+    networks:
+      - social-ai-net
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: pulseserve-prometheus
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - social-ai-net
+    restart: unless-stopped
+
+  # Shared broker profile for cross-repo end-to-end runs:
+  # docker compose --profile broker up -d
+  redpanda:
+    image: redpandadata/redpanda:v24.2.10
+    container_name: redpanda
+    profiles: ["broker"]
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+    networks:
+      - social-ai-net
+
+  # Optional NVIDIA GPU DCGM exporter profile (enable on GPU hosts only):
+  # docker compose --profile gpu up -d
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.8-3.6.0-ubuntu22.04
+    container_name: pulseserve-dcgm
+    profiles: ["gpu"]
+    ports:
+      - "9400:9400"
+    networks:
+      - social-ai-net
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+networks:
+  social-ai-net:
+    external: true
